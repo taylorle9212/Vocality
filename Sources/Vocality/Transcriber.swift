@@ -14,6 +14,7 @@ actor Transcriber {
 
     private let version: AsrModelVersion = .v3
     private var manager: AsrManager?
+    private var models: AsrModels?
 
     private var cacheDirectory: URL { AsrModels.defaultCacheDirectory(for: version) }
 
@@ -42,11 +43,21 @@ actor Transcriber {
             let models = try await AsrModels.load(from: cacheDirectory, version: version, encoderPrecision: .int8)
             let manager = AsrManager(config: .default)
             try await manager.loadModels(models)
+            self.models = models
             self.manager = manager
             progress(.ready)
         } catch {
             progress(.failed(error.localizedDescription))
         }
+    }
+
+    /// A streaming manager that shares the already loaded CoreML models, so the live preview
+    /// costs no extra download or load time.
+    func makePreviewManager(config: SlidingWindowAsrConfig) async throws -> SlidingWindowAsrManager {
+        guard let models else { throw TranscriberError.notReady }
+        let preview = SlidingWindowAsrManager(config: config)
+        try await preview.loadModels(models)
+        return preview
     }
 
     /// Transcribes 16 kHz mono samples.

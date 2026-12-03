@@ -18,6 +18,7 @@ extension MainView {
         @AppStorage(SettingsKey.playSounds) private var playSounds = true
         @AppStorage(SettingsKey.trailingSpace) private var trailingSpace = false
         @AppStorage(SettingsKey.restoreClipboard) private var restoreClipboard = true
+        @AppStorage(SettingsKey.livePreview) private var livePreview = true
 
         var body: some View {
             VStack(alignment: .leading, spacing: 20) {
@@ -121,6 +122,7 @@ extension MainView {
                     SettingToggle("Send animation", isOn: $showSentBadge)
                 }
                 Divider().overlay(Theme.line)
+                SettingToggle("Live preview while speaking", isOn: $livePreview)
                 SettingToggle("Sounds", isOn: $playSounds)
                 SettingToggle("Trailing space", isOn: $trailingSpace)
                 SettingToggle("Restore clipboard", isOn: $restoreClipboard)

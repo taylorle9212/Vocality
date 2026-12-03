@@ -11,6 +11,13 @@ final class AudioCapture {
 
     /// Called on the main queue with a 0...1 input level, about 20 times a second.
     var onLevel: ((Float) -> Void)?
+    /// Called on the audio thread with a copy of each captured buffer, for the live preview.
+    /// Locked because the main thread sets it while the audio thread reads it.
+    var onBuffer: ((AVAudioPCMBuffer) -> Void)? {
+        get { lock.withLock { bufferHandler } }
+        set { lock.withLock { bufferHandler = newValue } }
+    }
+    private var bufferHandler: ((AVAudioPCMBuffer) -> Void)?
 
     func start() throws {
         guard !isRunning else { return }
@@ -27,6 +34,8 @@ final class AudioCapture {
             let count = Int(buffer.frameLength)
             let chunk = Array(UnsafeBufferPointer(start: channel, count: count))
             self.lock.withLock { self.samples.append(contentsOf: chunk) }
+            // The engine reuses tap buffers, so the preview gets its own copy.
+            if let onBuffer = self.onBuffer, let copy = buffer.copy() as? AVAudioPCMBuffer { onBuffer(copy) }
 
             var sum: Float = 0
             for s in chunk { sum += s * s }

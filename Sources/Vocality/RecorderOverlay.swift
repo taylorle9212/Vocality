@@ -30,6 +30,10 @@ final class RecorderOverlay {
 
         /// Slow volume envelope (0...1, from decibels): rises quickly, falls slowly.
         @Published var volume: CGFloat = 0
+        /// Live partial transcript while recording.
+        @Published var preview = ""
+        /// Counts each time new words arrive, so the particles can ripple on every word.
+        @Published var wordPulse = 0
 
         func push(level: Float) {
             smoothed = smoothed * 0.55 + CGFloat(level) * 0.45
@@ -44,6 +48,7 @@ final class RecorderOverlay {
             charge = 0
             smoothed = 0
             volume = 0
+            preview = ""
         }
     }
 
@@ -63,6 +68,14 @@ final class RecorderOverlay {
     func update(level: Float) {
         guard model.mode == .recording else { return }
         model.push(level: level)
+    }
+
+    /// Live partial transcript. A ripple runs through the particles whenever the word count grows.
+    func update(preview: String) {
+        guard model.mode == .recording, preview != model.preview else { return }
+        let words = { (s: String) in s.split(whereSeparator: \.isWhitespace).count }
+        if words(preview) > words(model.preview) { model.wordPulse &+= 1 }
+        model.preview = preview
     }
 
     /// Recording time used, 0...1 of the maximum length. Drawn as the ring around the send button.
@@ -186,8 +199,10 @@ private struct IslandView: View {
             ZStack(alignment: .leading) {
                 // One engine lives across all states so particles flow from listening to refining to sent.
                 if usesEngine {
-                    ParticleEngineView(volume: model.volume, phase: enginePhase)
-                        .frame(width: 190, height: 36)
+                    ParticleEngineView(volume: model.volume, phase: enginePhase, pulse: model.wordPulse)
+                        .frame(width: fieldWidth, height: 36)
+                        // Dots step back behind the words so the text stays readable.
+                        .opacity(showsPreview ? 0.55 : 1)
                         .allowsHitTesting(false)
                 }
                 content
@@ -207,9 +222,15 @@ private struct IslandView: View {
         .glassGroup(spacing: 12)
         // Width eases as the content changes; no bounce.
         .animation(reduceMotion ? nil : .smooth(duration: 0.35), value: contentID)
+        .animation(reduceMotion ? nil : .smooth(duration: 0.35), value: showsPreview)
         .accessibilityElement(children: .combine)
         .accessibilityLabel(accessibilityText)
     }
+
+    private var showsPreview: Bool { model.mode == .recording && !model.preview.isEmpty }
+
+    /// The island widens once words appear, so the ticker has room for a few of them.
+    private var fieldWidth: CGFloat { showsPreview ? 240 : 190 }
 
     /// The Metal engine, unless drawing offscreen (snapshots) or Metal is unavailable.
     private var usesEngine: Bool { !model.settled && ParticleEngine.shared != nil }
@@ -225,7 +246,7 @@ private struct IslandView: View {
 
     private var contentID: String {
         switch model.mode {
-        case .recording: return "rec"
+        case .recording: return showsPreview ? "rec-preview" : "rec"
         case .transcribing: return "busy"
         case .sent: return "sent"
         case .pasted: return "pasted"
@@ -236,7 +257,14 @@ private struct IslandView: View {
     @ViewBuilder private var content: some View {
         switch model.mode {
         case .recording:
-            if usesEngine {
+            if showsPreview {
+                ZStack {
+                    if !usesEngine {
+                        ParticleField(volume: model.volume, animated: !model.settled, width: fieldWidth).opacity(0.55)
+                    }
+                    PreviewTicker(text: model.preview)
+                }
+            } else if usesEngine {
                 Color.clear.frame(width: 190, height: 36)
             } else {
                 ParticleField(volume: model.volume, animated: !model.settled)
@@ -276,12 +304,41 @@ private struct IslandView: View {
 
     private var accessibilityText: String {
         switch model.mode {
-        case .recording: return "Recording"
+        case .recording: return model.preview.isEmpty ? "Recording" : "Recording: \(model.preview)"
         case .transcribing: return "Transcribing"
         case .sent: return "Sent"
         case .pasted: return "Pasted"
         case .error(let message): return message
         }
+    }
+}
+
+/// The live transcript as a one-line ticker: newest words on the right, older ones fading out
+/// to the left, and the latest word lit in the thermal accent.
+private struct PreviewTicker: View {
+    let text: String
+
+    var body: some View {
+        styled
+            .font(.system(size: 13, weight: .medium))
+            .lineLimit(1)
+            .truncationMode(.head)
+            .frame(width: 240, height: 36, alignment: .trailing)
+            .mask(
+                LinearGradient(
+                    stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.22)],
+                    startPoint: .leading, endPoint: .trailing))
+            .animation(.smooth(duration: 0.25), value: text)
+    }
+
+    private var styled: Text {
+        let trimmed = text.trimmingCharacters(in: .whitespaces)
+        guard let split = trimmed.lastIndex(of: " ") else {
+            return Text(trimmed).foregroundStyle(Thermal.color(0.72))
+        }
+        let head = String(trimmed[...split])
+        let last = String(trimmed[trimmed.index(after: split)...])
+        return Text(head).foregroundStyle(Island.text) + Text(last).foregroundStyle(Thermal.color(0.72))
     }
 }
 
@@ -439,6 +496,7 @@ enum Thermal {
 private struct ParticleField: View {
     let volume: CGFloat
     var animated = true
+    var width: CGFloat = 190
 
     private struct Particle {
         let x: CGFloat, y: CGFloat      // home, 0...1
@@ -479,7 +537,7 @@ private struct ParticleField: View {
             let time = animated ? context.date.timeIntervalSinceReferenceDate : 3.0
             Canvas { gc, size in draw(in: &gc, size: size, time: time) }
         }
-        .frame(width: 190, height: 36)
+        .frame(width: width, height: 36)
         .drawingGroup()
         .accessibilityHidden(true)
     }
@@ -525,7 +583,7 @@ private struct SeededGenerator: RandomNumberGenerator {
 extension RecorderOverlay {
     /// A settled island for offscreen rendering.
     static func snapshotView(
-        _ mode: Mode, autoSend: Bool = true, levels: [CGFloat] = [], charge: CGFloat = 0
+        _ mode: Mode, autoSend: Bool = true, levels: [CGFloat] = [], charge: CGFloat = 0, preview: String = ""
     ) -> some View {
         let model = Model()
         model.mode = mode
@@ -537,6 +595,7 @@ extension RecorderOverlay {
             model.volume = levels.reduce(0, +) / CGFloat(levels.count)
         }
         model.charge = charge
+        model.preview = preview
         return IslandView(model: model).padding(20)
     }
 }

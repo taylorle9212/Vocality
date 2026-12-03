@@ -22,6 +22,7 @@ enum Snapshot {
             ("overlay-recording-quiet", AnyView(RecorderOverlay.snapshotView(.recording, levels: Array(repeating: 0.08, count: 22), charge: 0.1))),
             ("overlay-recording", AnyView(RecorderOverlay.snapshotView(.recording, levels: wave, charge: 0.4))),
             ("overlay-recording-loud", AnyView(RecorderOverlay.snapshotView(.recording, levels: Array(repeating: 0.95, count: 22), charge: 0.75))),
+            ("overlay-recording-preview", AnyView(RecorderOverlay.snapshotView(.recording, levels: wave, charge: 0.3, preview: "Add a dark mode toggle to the settings"))),
             ("overlay-recording-noautosend", AnyView(RecorderOverlay.snapshotView(.recording, autoSend: false, levels: wave))),
             ("overlay-transcribing", AnyView(RecorderOverlay.snapshotView(.transcribing))),
             ("overlay-sent", AnyView(RecorderOverlay.snapshotView(.sent("⏎", app: "T3 Code", iconPath: sampleAppIcon)))),

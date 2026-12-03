@@ -29,6 +29,11 @@ final class AppModel: ObservableObject {
     private let capture = AudioCapture()
     private let hotkey = HotkeyMonitor()
     private var permissionTimer: Timer?
+    private var preview: LivePreview?
+    /// Done once every earlier preview has released the speech model.
+    private var previewShutdown: Task<Void, Never>?
+    /// Bumped per recording, so a late update from an old preview can't show in a new one.
+    private var previewSession = 0
     private var recordingTimer: Timer?
 
     /// Recordings stop and send automatically at this length.
@@ -119,6 +124,16 @@ final class AppModel: ObservableObject {
             requestMicrophone()
             return
         }
+        if Settings.livePreview && modelState == .ready {
+            previewSession &+= 1
+            let session = previewSession
+            let preview = LivePreview(transcriber: transcriber, after: previewShutdown) { [weak self] text in
+                guard let self, self.previewSession == session else { return }
+                self.overlay.update(preview: text)
+            }
+            self.preview = preview
+            capture.onBuffer = { preview.feed($0) }
+        }
         do {
             try capture.start()
             phase = .recording
@@ -126,8 +141,25 @@ final class AppModel: ObservableObject {
             overlay.show(.recording)
             startRecordingTimer()
         } catch {
+            stopPreview()
             overlay.flash(.error(error.localizedDescription))
         }
+    }
+
+    /// Detaches the preview from the microphone. The returned task finishes once this and every
+    /// earlier preview have released the speech model, so the final pass can wait for it.
+    @discardableResult
+    private func stopPreview() -> Task<Void, Never> {
+        capture.onBuffer = nil
+        let preview = self.preview
+        self.preview = nil
+        let previous = previewShutdown
+        let shutdown = Task {
+            await previous?.value
+            await preview?.stop()
+        }
+        previewShutdown = shutdown
+        return shutdown
     }
 
     /// Drives the ring around the send button and enforces the maximum length.
@@ -152,6 +184,7 @@ final class AppModel: ObservableObject {
     private func finishRecording() {
         guard phase == .recording else { return }
         stopRecordingTimer()
+        let previewStopped = stopPreview()
         let samples: [Float]
         do {
             samples = try capture.stop()
@@ -174,6 +207,7 @@ final class AppModel: ObservableObject {
 
         Task {
             do {
+                await previewStopped.value
                 var text = TextCleanup.apply(try await transcriber.transcribe(samples))
                 guard !text.isEmpty else {
                     phase = .idle
@@ -206,6 +240,7 @@ final class AppModel: ObservableObject {
     private func cancelRecording() {
         guard phase == .recording else { return }
         stopRecordingTimer()
+        stopPreview()
         capture.cancel()
         phase = .idle
         overlay.hide()
