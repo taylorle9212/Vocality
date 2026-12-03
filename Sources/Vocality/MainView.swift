@@ -106,13 +106,34 @@ private struct GeneralSection: View {
     @AppStorage(SettingsKey.trailingSpace) private var trailingSpace = false
     @AppStorage(SettingsKey.restoreClipboard) private var restoreClipboard = true
     @AppStorage(SettingsKey.livePreview) private var livePreview = true
+    @AppStorage(SettingsKey.typeDirectly) private var typeDirectly = true
+    @AppStorage(SettingsKey.inputDevice) private var inputDevice = ""
 
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
             if !app.isReady { setupCard }
             shortcutsCard
+            inputCard
             settingsCard
         }
+    }
+
+    // MARK: Input and insertion
+
+    private var inputCard: some View {
+        Card(title: "Microphone and typing") {
+            MicrophonePicker(selection: $inputDevice, devices: app.inputDevices)
+            Divider().overlay(Theme.line)
+            SettingToggle("Type directly into the app", isOn: $typeDirectly)
+            Text(typeDirectly
+                ? "Uses Accessibility so the clipboard is untouched. Falls back to pasting in apps that don't support it, such as terminals."
+                : "Always pastes through the clipboard.")
+                .font(.system(size: 12))
+                .foregroundStyle(Theme.slate)
+                .fixedSize(horizontal: false, vertical: true)
+            SettingToggle("Restore clipboard after pasting", isOn: $restoreClipboard)
+        }
+        .tint(Theme.action)
     }
 
     // MARK: Setup
@@ -177,7 +198,6 @@ private struct GeneralSection: View {
             SettingToggle("Live preview while speaking", isOn: $livePreview)
             SettingToggle("Sounds", isOn: $playSounds)
             SettingToggle("Trailing space", isOn: $trailingSpace)
-            SettingToggle("Restore clipboard", isOn: $restoreClipboard)
             SettingToggle("Launch at login", isOn: $app.launchAtLogin)
         }
         .tint(Theme.action)
@@ -307,6 +327,35 @@ struct SettingToggle: View {
                 .labelsHidden()
                 .toggleStyle(.switch)
                 .tint(Theme.action)
+        }
+    }
+}
+
+/// The microphone menu. Lists devices as they come and go.
+private struct MicrophonePicker: View {
+    @Binding var selection: String
+    @ObservedObject var devices: InputDeviceList
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: "mic.fill")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(Theme.iconGradient)
+                .frame(width: 26, height: 26)
+                .background(Circle().fill(Theme.chip))
+            Text("Microphone").font(.system(size: 13))
+            Spacer(minLength: 8)
+            Picker("Microphone", selection: $selection) {
+                Text("System Default").tag("")
+                if !devices.devices.isEmpty { Divider() }
+                ForEach(devices.devices) { Text($0.name).tag($0.id) }
+                // Keep a remembered device selectable while it's unplugged.
+                if !selection.isEmpty, !devices.devices.contains(where: { $0.id == selection }) {
+                    Text("Unavailable device").tag(selection)
+                }
+            }
+            .labelsHidden()
+            .frame(maxWidth: 240)
         }
     }
 }

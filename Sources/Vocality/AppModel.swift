@@ -28,6 +28,7 @@ final class AppModel: ObservableObject {
     let overlay = RecorderOverlay()
     let vocabulary: VocabularyStore
     let history: HistoryStore
+    let inputDevices = InputDeviceList()
     private let transcriber = Transcriber()
     private let capture = AudioCapture()
     private let hotkey = HotkeyMonitor()

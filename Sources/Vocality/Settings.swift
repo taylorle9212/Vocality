@@ -10,6 +10,8 @@ enum SettingsKey {
     static let restoreClipboard = "restoreClipboard"
     static let livePreview = "livePreview"
     static let historyEnabled = "historyEnabled"
+    static let typeDirectly = "typeDirectly"
+    static let inputDevice = "inputDevice"
 }
 
 enum EnterKey: String, CaseIterable, Identifiable {
@@ -45,6 +47,8 @@ enum Settings {
             SettingsKey.restoreClipboard: true,
             SettingsKey.livePreview: true,
             SettingsKey.historyEnabled: false,
+            SettingsKey.typeDirectly: true,
+            SettingsKey.inputDevice: "",
         ])
     }
 
@@ -58,4 +62,7 @@ enum Settings {
     static var restoreClipboard: Bool { UserDefaults.standard.bool(forKey: SettingsKey.restoreClipboard) }
     static var livePreview: Bool { UserDefaults.standard.bool(forKey: SettingsKey.livePreview) }
     static var historyEnabled: Bool { UserDefaults.standard.bool(forKey: SettingsKey.historyEnabled) }
+    static var typeDirectly: Bool { UserDefaults.standard.bool(forKey: SettingsKey.typeDirectly) }
+    /// Core Audio UID of the chosen microphone; empty means follow the system default.
+    static var inputDevice: String { UserDefaults.standard.string(forKey: SettingsKey.inputDevice) ?? "" }
 }

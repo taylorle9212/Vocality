@@ -1,9 +1,13 @@
 import AVFoundation
+import AudioToolbox
 import FluidAudio
 
 /// Captures microphone audio in memory and returns it as 16 kHz mono samples.
 final class AudioCapture {
-    private let engine = AVAudioEngine()
+    private var engine = AVAudioEngine()
+    /// The device the current engine was set up for; nil is the system default. Compared by ID
+    /// rather than UID, because Core Audio can give a replugged mic a new ID.
+    private var engineDevice: AudioDeviceID?
     private let lock = NSLock()
     private var samples: [Float] = []
     private var format: AVAudioFormat?
@@ -23,6 +27,7 @@ final class AudioCapture {
         guard !isRunning else { return }
         lock.withLock { samples.removeAll(keepingCapacity: true) }
 
+        selectDevice(Settings.inputDevice)
         let input = engine.inputNode
         let format = input.outputFormat(forBus: 0)
         guard format.sampleRate > 0, format.channelCount > 0 else { throw CaptureError.noInput }
@@ -46,6 +51,25 @@ final class AudioCapture {
         engine.prepare()
         try engine.start()
         isRunning = true
+    }
+
+    /// Points the input at the chosen microphone. A fresh engine is needed to switch devices,
+    /// so the engine is only rebuilt when the choice changes. A missing device (unplugged)
+    /// falls back to the system default.
+    private func selectDevice(_ uid: String) {
+        let deviceID = uid.isEmpty ? nil : AudioDevices.deviceID(forUID: uid)
+        guard deviceID != engineDevice else { return }
+        engine = AVAudioEngine()
+        engineDevice = deviceID
+        guard var deviceID, let unit = engine.inputNode.audioUnit else { return }
+        let status = AudioUnitSetProperty(
+            unit, kAudioOutputUnitProperty_CurrentDevice, kAudioUnitScope_Global, 0,
+            &deviceID, UInt32(MemoryLayout<AudioDeviceID>.size))
+        if status != noErr {
+            NSLog("Vocality: selecting microphone failed (\(status)), using the system default")
+            engine = AVAudioEngine()
+            engineDevice = nil
+        }
     }
 
     /// Stops capturing and returns the recording resampled to 16 kHz mono.
