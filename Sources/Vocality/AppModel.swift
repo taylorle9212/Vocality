@@ -242,7 +242,10 @@ final class AppModel: ObservableObject {
         Task {
             do {
                 await previewStopped.value
-                var text = TextCleanup.apply(try await transcriber.transcribe(samples), terms: vocabulary.terms)
+                var raw = try await transcriber.transcribe(samples)
+                if Settings.aiCleanup { raw = await Refiner.refine(raw) }
+                // Vocabulary runs last so its casing survives the cleanup pass.
+                var text = TextCleanup.apply(raw, terms: vocabulary.terms)
                 guard !text.isEmpty else {
                     phase = .idle
                     overlay.hide()

@@ -109,13 +109,43 @@ private struct GeneralSection: View {
     @AppStorage(SettingsKey.livePreview) private var livePreview = true
     @AppStorage(SettingsKey.typeDirectly) private var typeDirectly = true
     @AppStorage(SettingsKey.inputDevice) private var inputDevice = ""
+    @AppStorage(SettingsKey.aiCleanup) private var aiCleanup = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
             if !app.isReady { setupCard }
             shortcutsCard
             inputCard
+            cleanupCard
             settingsCard
+        }
+    }
+
+    // MARK: Cleanup
+
+    private var cleanupCard: some View {
+        let reason = Refiner.unavailableReason
+        return Card(title: "Cleanup") {
+            HStack(spacing: 12) {
+                Image(systemName: "apple.intelligence")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(Theme.iconGradient)
+                    .frame(width: 26, height: 26)
+                    .background(Circle().fill(Theme.chip))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Polish with Apple Intelligence").font(.system(size: 13))
+                    Text(reason ?? "Removes filler words and fixes punctuation on device. Falls back to the raw text after \(Int(Refiner.timeout.components.seconds)) seconds.")
+                        .font(.system(size: 12))
+                        .foregroundStyle(reason == nil ? Theme.slate : Theme.warning)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 8)
+                Toggle("Polish with Apple Intelligence", isOn: $aiCleanup)
+                    .labelsHidden()
+                    .toggleStyle(.switch)
+                    .tint(Theme.action)
+                    .disabled(reason != nil)
+            }
         }
     }
 

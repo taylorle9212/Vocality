@@ -13,6 +13,7 @@ enum SettingsKey {
     static let typeDirectly = "typeDirectly"
     static let inputDevice = "inputDevice"
     static let customHotkey = "customHotkey"
+    static let aiCleanup = "aiCleanup"
 }
 
 enum EnterKey: String, CaseIterable, Identifiable {
@@ -50,6 +51,7 @@ enum Settings {
             SettingsKey.historyEnabled: false,
             SettingsKey.typeDirectly: true,
             SettingsKey.inputDevice: "",
+            SettingsKey.aiCleanup: false,
         ])
     }
 
@@ -66,6 +68,7 @@ enum Settings {
     static var typeDirectly: Bool { UserDefaults.standard.bool(forKey: SettingsKey.typeDirectly) }
     /// Core Audio UID of the chosen microphone; empty means follow the system default.
     static var inputDevice: String { UserDefaults.standard.string(forKey: SettingsKey.inputDevice) ?? "" }
+    static var aiCleanup: Bool { UserDefaults.standard.bool(forKey: SettingsKey.aiCleanup) }
     /// Optional shortcut that works like fn. Stored as JSON; nil when unset.
     static var customHotkey: KeyCombo? {
         get {
