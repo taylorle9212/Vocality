@@ -304,6 +304,86 @@ h1 {
   color: var(--ink-3);
 }
 
+.release-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 18px auto 0;
+  padding: 6px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--line-strong);
+  background: var(--glass);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  font-size: 13px;
+  color: var(--ink-2);
+  animation: release-in 0.5s ease both;
+}
+
+.release-meta[hidden] {
+  display: none;
+}
+
+.release-meta a {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.release-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--thermal);
+  box-shadow: 0 0 0 0 rgba(237, 105, 37, 0.5);
+  animation: release-pulse 2.4s ease-out infinite;
+}
+
+.install-steps {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px 28px;
+  margin: 26px auto 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
+  font-size: 14px;
+  color: var(--ink-2);
+}
+
+.install-steps li {
+  counter-increment: step;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.install-steps li::before {
+  content: counter(step);
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--thermal);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+@keyframes release-in {
+  from { opacity: 0; transform: translateY(4px); }
+}
+
+@keyframes release-pulse {
+  70% { box-shadow: 0 0 0 8px rgba(237, 105, 37, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(237, 105, 37, 0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .release-meta, .release-dot { animation: none; }
+}
+
 /* Sections */
 .section {
   padding: clamp(72px, 11vw, 128px) var(--gutter);
