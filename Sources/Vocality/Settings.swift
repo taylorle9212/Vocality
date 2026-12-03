@@ -9,6 +9,7 @@ enum SettingsKey {
     static let trailingSpace = "trailingSpace"
     static let restoreClipboard = "restoreClipboard"
     static let livePreview = "livePreview"
+    static let historyEnabled = "historyEnabled"
 }
 
 enum EnterKey: String, CaseIterable, Identifiable {
@@ -43,6 +44,7 @@ enum Settings {
             SettingsKey.trailingSpace: false,
             SettingsKey.restoreClipboard: true,
             SettingsKey.livePreview: true,
+            SettingsKey.historyEnabled: false,
         ])
     }
 
@@ -55,4 +57,5 @@ enum Settings {
     static var trailingSpace: Bool { UserDefaults.standard.bool(forKey: SettingsKey.trailingSpace) }
     static var restoreClipboard: Bool { UserDefaults.standard.bool(forKey: SettingsKey.restoreClipboard) }
     static var livePreview: Bool { UserDefaults.standard.bool(forKey: SettingsKey.livePreview) }
+    static var historyEnabled: Bool { UserDefaults.standard.bool(forKey: SettingsKey.historyEnabled) }
 }

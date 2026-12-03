@@ -1,5 +1,6 @@
 import AVFoundation
 import AppKit
+import Combine
 import ApplicationServices
 import ServiceManagement
 import SwiftUI
@@ -26,6 +27,7 @@ final class AppModel: ObservableObject {
 
     let overlay = RecorderOverlay()
     let vocabulary: VocabularyStore
+    let history: HistoryStore
     private let transcriber = Transcriber()
     private let capture = AudioCapture()
     private let hotkey = HotkeyMonitor()
@@ -35,6 +37,7 @@ final class AppModel: ObservableObject {
     private var previewShutdown: Task<Void, Never>?
     /// Bumped per recording, so a late update from an old preview can't show in a new one.
     private var previewSession = 0
+    private var historyChanges: AnyCancellable?
     private var recordingTimer: Timer?
 
     /// Recordings stop and send automatically at this length.
@@ -45,8 +48,10 @@ final class AppModel: ObservableObject {
     /// `snapshot: true` builds a passive model for offscreen rendering: no hotkey, mic or model loading.
     init(snapshot: Bool = false) {
         Settings.registerDefaults()
-        UserDefaults.standard.removeObject(forKey: "history")  // history was removed in 3.0
         vocabulary = snapshot ? VocabularyStore(url: nil, terms: Self.sampleTerms) : VocabularyStore()
+        history = snapshot ? HistoryStore(url: nil, entries: Self.sampleHistory) : HistoryStore()
+        // The menu bar reads history through this model, so it needs to hear about changes.
+        historyChanges = history.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }
         refreshPermissions()
         if snapshot {
             modelState = .ready
@@ -78,6 +83,18 @@ final class AppModel: ObservableObject {
         VocabularyTerm(term: "Kubernetes", soundsLike: ["cooper netties"]),
         VocabularyTerm(term: "Parakeet"),
     ]
+
+    private static let sampleHistory: [Dictation] = {
+        let now = Date()
+        return [
+            Dictation(text: "Add a dark mode toggle to the settings page, then run the tests.",
+                date: now.addingTimeInterval(-600), app: "Claude Code", seconds: 4),
+            Dictation(text: "Thanks for the review. I'll fix both nits and push again today.",
+                date: now.addingTimeInterval(-3_900), app: "Slack", seconds: 5),
+            Dictation(text: String(repeating: "We should move the launch to Thursday so the docs can catch up. ", count: 4),
+                date: now.addingTimeInterval(-90_000), app: "Mail", seconds: 21),
+        ]
+    }()
 
     // MARK: - Model
 
@@ -228,6 +245,11 @@ final class AppModel: ObservableObject {
                 let target = NSWorkspace.shared.frontmostApplication
                 let sent = await Paster.paste(text)
                 lastText = text
+                history.add(Dictation(
+                    text: text.trimmingCharacters(in: .whitespaces),
+                    app: target?.localizedName,
+                    appPath: target?.bundleURL?.path,
+                    seconds: Double(samples.count) / 16_000))
                 phase = .idle
                 if !Settings.showSentBadge {
                     overlay.hide()
@@ -259,8 +281,23 @@ final class AppModel: ObservableObject {
 
     func copyLast() {
         guard let lastText else { return }
+        copy(lastText)
+    }
+
+    func copy(_ text: String) {
         NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(lastText, forType: .string)
+        NSPasteboard.general.setString(text, forType: .string)
+    }
+
+    /// Re-pastes a past dictation into the app that was in front before Vocality's window.
+    /// Never presses Return: an old message going out again by surprise would be worse than a missing send.
+    func pasteAgain(_ text: String) {
+        NSApp.hide(nil)
+        Task {
+            // Give macOS a moment to hand focus back to the previous app.
+            try? await Task.sleep(for: .milliseconds(350))
+            _ = await Paster.paste(text, send: false)
+        }
     }
 
     // MARK: - Launch at login

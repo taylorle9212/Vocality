@@ -10,7 +10,7 @@ struct MainView: View {
 }
 
 enum SettingsSection: String, CaseIterable, Identifiable {
-    case general, vocabulary
+    case general, vocabulary, history
 
     var id: String { rawValue }
 
@@ -18,6 +18,7 @@ enum SettingsSection: String, CaseIterable, Identifiable {
         switch self {
         case .general: return "General"
         case .vocabulary: return "Vocabulary"
+        case .history: return "History"
         }
     }
 
@@ -25,6 +26,7 @@ enum SettingsSection: String, CaseIterable, Identifiable {
         switch self {
         case .general: return "slider.horizontal.3"
         case .vocabulary: return "character.book.closed"
+        case .history: return "clock.arrow.circlepath"
         }
     }
 }
@@ -47,6 +49,7 @@ extension MainView {
                     switch section {
                     case .general: GeneralSection()
                     case .vocabulary: VocabularySection(store: app.vocabulary)
+                    case .history: HistorySection(store: app.history)
                     }
                 }
                 .id(section)

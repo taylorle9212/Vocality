@@ -77,6 +77,18 @@ private struct MenuContent: View {
         if app.lastText != nil {
             Button("Copy Last Dictation") { app.copyLast() }
         }
+        if !app.history.entries.isEmpty {
+            Menu("Recent Dictations") {
+                ForEach(app.history.entries.prefix(5)) { entry in
+                    Button(entry.text.count > 48 ? String(entry.text.prefix(48)) + "…" : entry.text) { app.copy(entry.text) }
+                }
+                Divider()
+                Button("Show History…") {
+                    openWindow(id: "main")
+                    NSApp.activate(ignoringOtherApps: true)
+                }
+            }
+        }
         Divider()
         Button("Open Vocality") {
             openWindow(id: "main")

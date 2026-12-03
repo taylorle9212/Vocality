@@ -5,7 +5,7 @@ import Carbon.HIToolbox
 enum Paster {
     /// Returns true if Return (or the chosen send key) was pressed.
     @MainActor
-    static func paste(_ text: String) async -> Bool {
+    static func paste(_ text: String, send: Bool = Settings.autoEnter) async -> Bool {
         let pasteboard = NSPasteboard.general
         let saved = Settings.restoreClipboard ? pasteboard.string(forType: .string) : nil
 
@@ -15,7 +15,7 @@ enum Paster {
         postKey(UInt16(kVK_ANSI_V), flags: .maskCommand)
 
         var sent = false
-        if Settings.autoEnter {
+        if send {
             // Give the target app a moment to insert the text before sending.
             try? await Task.sleep(for: .milliseconds(150))
             switch Settings.enterKey {
