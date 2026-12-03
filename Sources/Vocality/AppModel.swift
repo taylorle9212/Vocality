@@ -1,5 +1,6 @@
 import AVFoundation
 import AppKit
+import Carbon.HIToolbox
 import Combine
 import ApplicationServices
 import ServiceManagement
@@ -21,6 +22,8 @@ final class AppModel: ObservableObject {
     @Published private(set) var lastText: String?
     @Published private(set) var micGranted = false
     @Published private(set) var accessibilityGranted = false
+    @Published private(set) var customHotkey: KeyCombo? = Settings.customHotkey
+    @Published private(set) var hotkeyError: String?
     @Published var launchAtLogin = SMAppService.mainApp.status == .enabled {
         didSet { setLaunchAtLogin(launchAtLogin) }
     }
@@ -69,6 +72,10 @@ final class AppModel: ObservableObject {
             Task { @MainActor in self?.handle(event) }
         }
         hotkey.start()
+        if let combo = customHotkey {
+            let status = hotkey.setCustom(combo)
+            if status != noErr { hotkeyError = Self.hotkeyMessage(combo, status) }
+        }
 
         // Permissions can be granted while the app runs; keep the checklist fresh.
         permissionTimer = Timer.scheduledTimer(withTimeInterval: 1.5, repeats: true) { [weak self] _ in
@@ -276,6 +283,33 @@ final class AppModel: ObservableObject {
         capture.cancel()
         phase = .idle
         overlay.hide()
+    }
+
+    // MARK: - Custom shortcut
+
+    /// Saves the shortcut only if it can be registered, so a taken combo is never silently stored.
+    func setHotkey(_ combo: KeyCombo?) {
+        let status = hotkey.setCustom(combo)
+        if status == noErr {
+            customHotkey = combo
+            Settings.customHotkey = combo
+            hotkeyError = nil
+        } else {
+            hotkeyError = combo.map { Self.hotkeyMessage($0, status) }
+            hotkey.setCustom(customHotkey)
+        }
+    }
+
+    private static func hotkeyMessage(_ combo: KeyCombo, _ status: OSStatus) -> String {
+        status == OSStatus(eventHotKeyExistsErr)
+            ? "\(combo.display) is already used by another app."
+            : "macOS wouldn't register \(combo.display) (error \(status)). Try another combination."
+    }
+
+    /// Lifts the shortcut while the recorder listens, so pressing the current combo records it
+    /// instead of starting a dictation.
+    func suspendHotkey(_ suspended: Bool) {
+        hotkey.setCustom(suspended ? nil : customHotkey)
     }
 
     // MARK: - Clipboard

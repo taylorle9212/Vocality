@@ -1,3 +1,4 @@
+import Carbon.HIToolbox
 import SwiftUI
 
 struct MainView: View {
@@ -175,6 +176,8 @@ private struct GeneralSection: View {
             KeyRow(keys: "fn", text: "Hold to record, release to paste")
             KeyRow(keys: "fn  fn", text: "Tap to start, tap again to stop")
             KeyRow(keys: "esc", text: "Cancel")
+            Divider().overlay(Theme.line)
+            HotkeyRecorder()
             Text("If fn opens the emoji picker: System Settings › Keyboard › Press 🌐 key to › Do Nothing.")
                 .font(.system(size: 12))
                 .foregroundStyle(Theme.slate)
@@ -357,5 +360,84 @@ private struct MicrophonePicker: View {
             .labelsHidden()
             .frame(maxWidth: 240)
         }
+    }
+}
+
+/// Records an extra shortcut that works exactly like fn: hold to talk, tap for hands-free.
+private struct HotkeyRecorder: View {
+    @EnvironmentObject private var app: AppModel
+    @State private var listening = false
+    @State private var monitor: Any?
+    @State private var hint: String?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 12) {
+                Button(action: toggle) {
+                    Text(label)
+                        .font(.system(size: 12, weight: .medium, design: listening ? .default : .monospaced))
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 4)
+                        .frame(minWidth: 64)
+                        .glassSurface(Capsule(), tint: listening ? Color(hex: 0xED6925).opacity(0.18) : Theme.chip)
+                        .overlay(Capsule().strokeBorder(Theme.iconGradient, lineWidth: listening ? 1.5 : 0))
+                        .foregroundStyle(Theme.chipText)
+                        .phaseAnimator(listening && !reduceMotion ? [1.0, 0.55] : [1.0]) { view, value in
+                            view.opacity(value)
+                        } animation: { _ in .easeInOut(duration: 0.7) }
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(listening ? "Press the new shortcut" : "Custom shortcut \(app.customHotkey?.display ?? "not set")")
+                Text(app.customHotkey == nil ? "Add a shortcut that works like fn" : "Works like fn")
+                    .font(.system(size: 13))
+                Spacer(minLength: 8)
+                if app.customHotkey != nil && !listening {
+                    Button("Remove") { app.setHotkey(nil) }
+                        .buttonStyle(.borderless)
+                        .foregroundStyle(Theme.slate)
+                }
+            }
+            if let message = hint ?? app.hotkeyError {
+                Text(message)
+                    .font(.system(size: 12))
+                    .foregroundStyle(Theme.warning)
+                    .transition(.opacity)
+            }
+        }
+        .onDisappear(perform: stop)
+    }
+
+    private var label: String {
+        if listening { return "Press keys…" }
+        return app.customHotkey?.display ?? "Record"
+    }
+
+    private func toggle() {
+        listening ? stop() : start()
+    }
+
+    private func start() {
+        hint = nil
+        listening = true
+        app.suspendHotkey(true)
+        monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+            if event.keyCode == UInt16(kVK_Escape) {
+                stop()
+            } else if let combo = KeyCombo(event: event) {
+                stop()
+                app.setHotkey(combo)
+            } else {
+                hint = "Include ⌘ or ⌃, or use a function key."
+            }
+            return nil  // swallow the keys while recording
+        }
+    }
+
+    private func stop() {
+        if let monitor { NSEvent.removeMonitor(monitor) }
+        monitor = nil
+        if listening { app.suspendHotkey(false) }
+        listening = false
     }
 }
