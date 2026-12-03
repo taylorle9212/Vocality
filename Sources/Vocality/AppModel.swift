@@ -25,6 +25,7 @@ final class AppModel: ObservableObject {
     }
 
     let overlay = RecorderOverlay()
+    let vocabulary: VocabularyStore
     private let transcriber = Transcriber()
     private let capture = AudioCapture()
     private let hotkey = HotkeyMonitor()
@@ -45,6 +46,7 @@ final class AppModel: ObservableObject {
     init(snapshot: Bool = false) {
         Settings.registerDefaults()
         UserDefaults.standard.removeObject(forKey: "history")  // history was removed in 3.0
+        vocabulary = snapshot ? VocabularyStore(url: nil, terms: Self.sampleTerms) : VocabularyStore()
         refreshPermissions()
         if snapshot {
             modelState = .ready
@@ -69,6 +71,13 @@ final class AppModel: ObservableObject {
 
         Task { await prepareModel() }
     }
+
+    /// Fixed terms so snapshot renders don't depend on the user's own list.
+    private static let sampleTerms = [
+        VocabularyTerm(term: "BuilderHub", soundsLike: ["builder hub", "build a hub"]),
+        VocabularyTerm(term: "Kubernetes", soundsLike: ["cooper netties"]),
+        VocabularyTerm(term: "Parakeet"),
+    ]
 
     // MARK: - Model
 
@@ -208,7 +217,7 @@ final class AppModel: ObservableObject {
         Task {
             do {
                 await previewStopped.value
-                var text = TextCleanup.apply(try await transcriber.transcribe(samples))
+                var text = TextCleanup.apply(try await transcriber.transcribe(samples), terms: vocabulary.terms)
                 guard !text.isEmpty else {
                     phase = .idle
                     overlay.hide()

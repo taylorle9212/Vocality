@@ -34,12 +34,16 @@ enum Snapshot {
             let colorScheme: ColorScheme = scheme == "dark" ? .dark : .light
             NSAppearance(named: appearanceName)!.performAsCurrentDrawingAppearance {
                 let backdrop = scheme == "dark" ? Color(hex: 0x0A0A0B) : Color(hex: 0xFAFAFA)
-                let window = MainView.Content()
-                    .environmentObject(model)
-                    .frame(width: 560)
-                    .background(ZStack { backdrop; WindowBackdrop() })
-                    .environment(\.colorScheme, colorScheme)
-                write(window, to: outputDirectory.appendingPathComponent("window-\(scheme).png"))
+                for section in SettingsSection.allCases {
+                    let window = MainView.Content(section: section)
+                        .environmentObject(model)
+                        .frame(width: 560)
+                        .background(ZStack { backdrop; WindowBackdrop() })
+                        .environment(\.colorScheme, colorScheme)
+                    // General keeps its original file name so older reports still line up.
+                    let name = section == .general ? "window-\(scheme)" : "window-\(section.rawValue)-\(scheme)"
+                    write(window, to: outputDirectory.appendingPathComponent("\(name).png"))
+                }
 
                 for (name, view) in overlays {
                     let framed = view

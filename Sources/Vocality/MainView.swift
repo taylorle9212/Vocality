@@ -9,24 +9,52 @@ struct MainView: View {
     }
 }
 
+enum SettingsSection: String, CaseIterable, Identifiable {
+    case general, vocabulary
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .general: return "General"
+        case .vocabulary: return "Vocabulary"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .general: return "slider.horizontal.3"
+        case .vocabulary: return "character.book.closed"
+        }
+    }
+}
+
 extension MainView {
     struct Content: View {
         @EnvironmentObject private var app: AppModel
-        @AppStorage(SettingsKey.autoEnter) private var autoEnter = true
-        @AppStorage(SettingsKey.enterKey) private var enterKey = EnterKey.enter.rawValue
-        @AppStorage(SettingsKey.showSentBadge) private var showSentBadge = true
-        @AppStorage(SettingsKey.playSounds) private var playSounds = true
-        @AppStorage(SettingsKey.trailingSpace) private var trailingSpace = false
-        @AppStorage(SettingsKey.restoreClipboard) private var restoreClipboard = true
-        @AppStorage(SettingsKey.livePreview) private var livePreview = true
+        @State private var section: SettingsSection
+        @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+        init(section: SettingsSection = .general) {
+            _section = State(initialValue: section)
+        }
 
         var body: some View {
             VStack(alignment: .leading, spacing: 20) {
                 header
-                if !app.isReady { setupCard }
-                shortcutsCard
-                settingsCard
+                SectionBar(selection: $section)
+                Group {
+                    switch section {
+                    case .general: GeneralSection()
+                    case .vocabulary: VocabularySection(store: app.vocabulary)
+                    }
+                }
+                .id(section)
+                .transition(reduceMotion ? .opacity : .asymmetric(
+                    insertion: .offset(y: 14).combined(with: .opacity),
+                    removal: .opacity))
             }
+            .animation(reduceMotion ? nil : .smooth(duration: 0.32), value: section)
             .padding(24)
             .frame(maxWidth: 640)
             .frame(maxWidth: .infinity)
@@ -62,80 +90,137 @@ extension MainView {
             .padding(.vertical, 5)
             .glassSurface(Capsule(), tint: Theme.accent500.opacity(0.18))
         }
+    }
+}
 
-        // MARK: Setup
+/// Model status, permissions, shortcuts and preferences.
+private struct GeneralSection: View {
+    @EnvironmentObject private var app: AppModel
+    @AppStorage(SettingsKey.autoEnter) private var autoEnter = true
+    @AppStorage(SettingsKey.enterKey) private var enterKey = EnterKey.enter.rawValue
+    @AppStorage(SettingsKey.showSentBadge) private var showSentBadge = true
+    @AppStorage(SettingsKey.playSounds) private var playSounds = true
+    @AppStorage(SettingsKey.trailingSpace) private var trailingSpace = false
+    @AppStorage(SettingsKey.restoreClipboard) private var restoreClipboard = true
+    @AppStorage(SettingsKey.livePreview) private var livePreview = true
 
-        private var setupCard: some View {
-            Card(title: "Setup") {
-                SetupRow(title: "Speech model", detail: modelDetail, done: app.modelState == .ready, action: modelAction)
-                Divider().overlay(Theme.line)
-                SetupRow(
-                    title: "Microphone", detail: "Required to record.", done: app.micGranted,
-                    action: ("Allow", { app.requestMicrophone() }))
-                Divider().overlay(Theme.line)
-                SetupRow(
-                    title: "Accessibility", detail: "Required for the fn shortcut and pasting.",
-                    done: app.accessibilityGranted,
-                    action: ("Open Settings", { app.requestAccessibility() }))
-            }
+    var body: some View {
+        VStack(alignment: .leading, spacing: 20) {
+            if !app.isReady { setupCard }
+            shortcutsCard
+            settingsCard
         }
+    }
 
-        private var modelDetail: String {
-            switch app.modelState {
-            case .ready: return "Parakeet V3, on device"
-            case .downloading(let p): return "Parakeet V3, 450 MB · \(Int(p * 100))%"
-            case .loading: return "Parakeet V3 · loading"
-            case .notDownloaded: return "Parakeet V3, 450 MB"
-            case .failed(let message): return message
-            }
+    // MARK: Setup
+
+    private var setupCard: some View {
+        Card(title: "Setup") {
+            SetupRow(title: "Speech model", detail: modelDetail, done: app.modelState == .ready, action: modelAction)
+            Divider().overlay(Theme.line)
+            SetupRow(
+                title: "Microphone", detail: "Required to record.", done: app.micGranted,
+                action: ("Allow", { app.requestMicrophone() }))
+            Divider().overlay(Theme.line)
+            SetupRow(
+                title: "Accessibility", detail: "Required for the fn shortcut and pasting.",
+                done: app.accessibilityGranted,
+                action: ("Open Settings", { app.requestAccessibility() }))
         }
+    }
 
-        private var modelAction: (String, () -> Void)? {
-            if case .failed = app.modelState { return ("Retry", { Task { await app.prepareModel() } }) }
-            return nil
+    private var modelDetail: String {
+        switch app.modelState {
+        case .ready: return "Parakeet V3, on device"
+        case .downloading(let p): return "Parakeet V3, 450 MB · \(Int(p * 100))%"
+        case .loading: return "Parakeet V3 · loading"
+        case .notDownloaded: return "Parakeet V3, 450 MB"
+        case .failed(let message): return message
         }
+    }
 
-        // MARK: Shortcuts
+    private var modelAction: (String, () -> Void)? {
+        if case .failed = app.modelState { return ("Retry", { Task { await app.prepareModel() } }) }
+        return nil
+    }
 
-        private var shortcutsCard: some View {
-            Card(title: "Shortcuts") {
-                KeyRow(keys: "fn", text: "Hold to record, release to paste")
-                KeyRow(keys: "fn  fn", text: "Tap to start, tap again to stop")
-                KeyRow(keys: "esc", text: "Cancel")
-                Text("If fn opens the emoji picker: System Settings › Keyboard › Press 🌐 key to › Do Nothing.")
-                    .font(.system(size: 12))
-                    .foregroundStyle(Theme.slate)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
+    // MARK: Shortcuts
+
+    private var shortcutsCard: some View {
+        Card(title: "Shortcuts") {
+            KeyRow(keys: "fn", text: "Hold to record, release to paste")
+            KeyRow(keys: "fn  fn", text: "Tap to start, tap again to stop")
+            KeyRow(keys: "esc", text: "Cancel")
+            Text("If fn opens the emoji picker: System Settings › Keyboard › Press 🌐 key to › Do Nothing.")
+                .font(.system(size: 12))
+                .foregroundStyle(Theme.slate)
+                .fixedSize(horizontal: false, vertical: true)
         }
+    }
 
-        // MARK: Settings
+    // MARK: Settings
 
-        private var settingsCard: some View {
-            Card(title: "Settings") {
-                SettingToggle("Press Return after pasting", isOn: $autoEnter)
-                if autoEnter {
-                    Picker("Key", selection: $enterKey) {
-                        ForEach(EnterKey.allCases) { Text($0.label).tag($0.rawValue) }
-                    }
-                    .pickerStyle(.segmented)
-                    SettingToggle("Send animation", isOn: $showSentBadge)
+    private var settingsCard: some View {
+        Card(title: "Settings") {
+            SettingToggle("Press Return after pasting", isOn: $autoEnter)
+            if autoEnter {
+                Picker("Key", selection: $enterKey) {
+                    ForEach(EnterKey.allCases) { Text($0.label).tag($0.rawValue) }
                 }
-                Divider().overlay(Theme.line)
-                SettingToggle("Live preview while speaking", isOn: $livePreview)
-                SettingToggle("Sounds", isOn: $playSounds)
-                SettingToggle("Trailing space", isOn: $trailingSpace)
-                SettingToggle("Restore clipboard", isOn: $restoreClipboard)
-                SettingToggle("Launch at login", isOn: $app.launchAtLogin)
+                .pickerStyle(.segmented)
+                SettingToggle("Send animation", isOn: $showSentBadge)
             }
-            .tint(Theme.action)
+            Divider().overlay(Theme.line)
+            SettingToggle("Live preview while speaking", isOn: $livePreview)
+            SettingToggle("Sounds", isOn: $playSounds)
+            SettingToggle("Trailing space", isOn: $trailingSpace)
+            SettingToggle("Restore clipboard", isOn: $restoreClipboard)
+            SettingToggle("Launch at login", isOn: $app.launchAtLogin)
         }
+        .tint(Theme.action)
+    }
+}
+
+/// The section switcher: a glass capsule with a thermal pill that slides to the selection.
+private struct SectionBar: View {
+    @Binding var selection: SettingsSection
+    @Namespace private var pill
+
+    var body: some View {
+        HStack(spacing: 4) {
+            ForEach(SettingsSection.allCases) { section in
+                let selected = section == selection
+                Button {
+                    selection = section
+                } label: {
+                    Label(section.title, systemImage: section.symbol)
+                        .font(.system(size: 12.5, weight: .semibold))
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 7)
+                        .foregroundStyle(selected ? Color.white : Theme.slate)
+                        .background {
+                            if selected {
+                                Capsule()
+                                    .fill(Theme.iconGradient)
+                                    .shadow(color: Color(hex: 0xED6925).opacity(0.35), radius: 8, y: 3)
+                                    .matchedGeometryEffect(id: "pill", in: pill)
+                            }
+                        }
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(selected ? .isSelected : [])
+            }
+        }
+        .padding(4)
+        .glassSurface(Capsule(), tint: Theme.glassTint)
+        .overlay(IridescentRim(shape: Capsule(), lineWidth: 1, opacity: 0.25))
     }
 }
 
 // MARK: - Building blocks
 
-private struct Card<Content: View>: View {
+struct Card<Content: View>: View {
     let title: String
     var trailing: (String, () -> Void)? = nil
     @ViewBuilder let content: Content
@@ -202,7 +287,7 @@ private struct KeyRow: View {
     }
 }
 
-private struct SettingToggle: View {
+struct SettingToggle: View {
     let title: String
     @Binding var isOn: Bool
 

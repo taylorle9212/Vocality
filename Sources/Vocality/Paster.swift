@@ -70,13 +70,36 @@ enum TextCleanup {
         return (regex, item.replacement)
     }
 
-    static func apply(_ text: String) -> String {
+    /// User terms run first so their casing wins over the built-in fixes.
+    static func apply(_ text: String, terms: [VocabularyTerm] = []) -> String {
         var result = text
-        for (regex, replacement) in compiled {
+        for (regex, replacement) in userRules(terms) + compiled {
             let range = NSRange(result.startIndex..., in: result)
             result = regex.stringByReplacingMatches(
                 in: result, range: range, withTemplate: NSRegularExpression.escapedTemplate(for: replacement))
         }
         return result
     }
+
+    /// Lookarounds instead of a word boundary, so terms that end in punctuation such as "C++" still match.
+    private static func userRules(_ terms: [VocabularyTerm]) -> [(NSRegularExpression, String)] {
+        terms.compactMap { term in
+            let alternatives = term.spokenForms
+                .sorted { $0.count > $1.count }
+                .map { form in
+                    form.split(whereSeparator: \.isWhitespace)
+                        .map { NSRegularExpression.escapedPattern(for: String($0)) }
+                        .joined(separator: "[\\s-]+")
+                }
+            guard !alternatives.isEmpty,
+                let regex = try? NSRegularExpression(
+                    pattern: "(?<![\\p{L}\\p{N}])(?:\(alternatives.joined(separator: "|")))(?![\\p{L}\\p{N}])",
+                    options: .caseInsensitive)
+            else { return nil }
+            return (regex, term.term)
+        }
+    }
+
+    /// Shown in Settings so people know which fixes they get without adding anything.
+    static var builtInTerms: [String] { replacements.map(\.replacement) }
 }
