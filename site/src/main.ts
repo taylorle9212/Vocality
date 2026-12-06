@@ -9,6 +9,7 @@ import { createCpuField } from "./cpu-field";
 import { createHeatField, createStoryGlow, type HeatField, type StoryGlow } from "./effects";
 import type { DotField, FieldConfig, Layout } from "./field";
 import { createGpuField, type GpuField } from "./gpu-field";
+import { wireInstallButtons } from "./release";
 import { createTimeline, type Envelope } from "./timeline";
 
 const isPhone = window.matchMedia("(max-width: 700px), (pointer: coarse)").matches;
@@ -287,6 +288,7 @@ async function createFields(): Promise<Scene> {
 }
 
 async function main() {
+  void wireInstallButtons();
   watchReveals();
   const { hero, island: islandField, glow, heat, gpu, start } = await createFields();
   if (rendererNote) {

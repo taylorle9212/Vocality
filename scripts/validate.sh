@@ -65,7 +65,7 @@ for line in (out / "results.tsv").read_text().splitlines():
 
 e = html.escape
 def img(name, alt): return f'<figure><img src="{name}" alt="{e(alt)}"><figcaption>{e(alt)}</figcaption></figure>'
-states = [("recording-quiet", "Recording, quiet"), ("recording", "Recording, speaking"), ("recording-loud", "Recording, loud"), ("recording-noautosend", "Recording, no auto-send"),
+states = [("recording-quiet", "Recording, quiet"), ("recording", "Recording, speaking"), ("recording-loud", "Recording, loud"), ("recording-preview", "Recording, live preview"), ("recording-noautosend", "Recording, no auto-send"),
           ("transcribing", "Transcribing"), ("sent", "Sent"), ("pasted", "Pasted"), ("error", "Error")]
 test_rows = "".join(
     f'<tr><td><span class="badge {"pass" if ok else "fail"}">{"Pass" if ok else "Fail"}</span></td>'
@@ -125,7 +125,9 @@ figcaption {{ font-size:13px; color:var(--muted); margin-top:8px; }}
 <div class="grid">{"".join(img(f"overlay-{k}-dark.png", v) for k, v in states)}</div>
 <h2>Settings window</h2>
 <p class="muted">System switches and pickers can't be drawn offscreen and appear as placeholders. Liquid Glass and the window blur need the live desktop behind them, so these renders show the frosted fallback.</p>
-<div class="grid">{img("window-light.png", "Light")}{img("window-dark.png", "Dark")}</div>
+<div class="grid">{img("window-light.png", "General, light")}{img("window-dark.png", "General, dark")}</div>
+<div class="grid">{img("window-vocabulary-light.png", "Vocabulary, light")}{img("window-vocabulary-dark.png", "Vocabulary, dark")}</div>
+<div class="grid">{img("window-history-light.png", "History, light")}{img("window-history-dark.png", "History, dark")}</div>
 </main>"""
 (out / "report.html").write_text(page)
 print(summary)

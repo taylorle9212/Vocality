@@ -5,8 +5,8 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 OUT_DIR="${1:-$HOME/Downloads}"
-VERSION="4.0.0"
-BUILD="400"
+VERSION="4.1.0"
+BUILD="410"
 APP="build/Vocality.app"
 
 if ! xcodebuild -version >/dev/null 2>&1; then

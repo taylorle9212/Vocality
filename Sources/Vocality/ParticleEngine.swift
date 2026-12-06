@@ -30,7 +30,7 @@ private struct Uniforms {
     var reveal: Float        // 0...1 share of particles visible
     var dark: Float
     var scale: Float         // backing scale factor
-    var pad: Float = 0
+    var burst: Float = 0     // 1 when a word arrives, decays to 0
 }
 
 private let shaderSource = """
@@ -38,7 +38,14 @@ private let shaderSource = """
 using namespace metal;
 
 struct Particle { float2 position; float2 velocity; float2 home; float rank; float alpha; };
-struct Uniforms { float time; float dt; float volume; float phase; float2 size; float reveal; float dark; float scale; float pad; };
+struct Uniforms { float time; float dt; float volume; float phase; float2 size; float reveal; float dark; float scale; float burst; };
+
+// A ripple that starts at the right edge, where new words appear, and sweeps left as it fades.
+static float ripple(float x, float burst) {
+    float front = 1.0 - (1.0 - burst) * 1.3;
+    float d = (x - front) * 9.0;
+    return exp(-d * d) * burst;
+}
 
 static float2 hash2(float n) {
     return fract(sin(float2(n * 12.9898, n * 78.233)) * 43758.5453);
@@ -63,9 +70,10 @@ kernel void update(device Particle *ps [[buffer(0)]],
         // A gentle flow field adds motion that grows with volume.
         float2 flow = float2(sin(p.position.y * 9.0 + t * 1.3 + h.x * 6.0),
                              cos(p.position.x * 7.0 * aspect * 0.25 - t * 1.1 + h.y * 4.0)) * (0.01 + 0.05 * v);
-        target = p.home + wander + flow;
+        float r = ripple(p.home.x, u.burst);
+        target = p.home + wander + flow + float2(0.0, (h.y - 0.5) * 0.55 * r);
         stiffness = 7.0;
-        alphaTarget = p.rank < u.reveal ? 0.95 : 0.0;
+        alphaTarget = (p.rank < u.reveal || p.rank < r * 0.5) ? 0.95 : 0.0;
     } else if (u.phase < 1.5) {                     // refining: condense into a shimmering line
         target = float2(p.home.x, 0.5 + 0.05 * sin(p.home.x * 22.0 - t * 7.0));
         stiffness = 11.0;
@@ -111,7 +119,8 @@ vertex VOut particleVertex(const device Particle *ps [[buffer(0)]],
     o.position = float4(p.position.x * 2.0 - 1.0, 1.0 - p.position.y * 2.0, 0.0, 1.0);
     float speed = length(p.velocity * float2(u.size.x / max(u.size.y, 1.0), 1.0));
     float spread = (fract(p.rank * 13.7) - 0.5) * 0.3;    // per-dot color variation
-    float heat = 0.26 + 0.45 * u.volume + min(0.25, speed * 0.6) + spread + (u.phase > 0.5 && u.phase < 1.5 ? 0.12 : 0.0);
+    float heat = 0.26 + 0.45 * u.volume + min(0.25, speed * 0.6) + spread + (u.phase > 0.5 && u.phase < 1.5 ? 0.12 : 0.0)
+        + (u.phase < 0.5 ? 0.35 * ripple(p.home.x, u.burst) : 0.0);
     heat = min(heat, u.dark > 0.5 ? 0.98 : 0.84);
     float3 rgb = thermal(heat);
     o.color = float4(rgb, p.alpha);
@@ -185,6 +194,9 @@ final class ParticleRenderer: NSObject, MTKViewDelegate {
     }
     var dark = false
     var reduceMotion = false
+    /// Last word pulse seen from SwiftUI; a change starts a ripple.
+    var pulse = 0
+    private var burst: Float = 0
 
     private let engine: ParticleEngine
     private let particles: MTLBuffer
@@ -238,14 +250,19 @@ final class ParticleRenderer: NSObject, MTKViewDelegate {
     }
 
     /// Encodes one physics step and one draw. Shared by the live view and the offscreen check.
+    func kick() {
+        if !reduceMotion { burst = 1 }
+    }
+
     func encode(commands: MTLCommandBuffer, pass: MTLRenderPassDescriptor, size: CGSize, scale: Float, time: Float, dt: Float) {
         let v = reduceMotion ? min(volume, 0.3) : volume
+        burst *= expf(-dt * 2.6)
         // Map volume to the share of visible particles: a few at rest, more as it gets louder.
         let reveal = 0.035 + 0.6 * powf(max(0, min(1, v)), 0.85)
         var u = Uniforms(
             time: time, dt: reduceMotion ? dt * 0.4 : dt, volume: v, phase: phase.rawValue,
             size: SIMD2(Float(size.width), Float(size.height)),
-            reveal: reveal, dark: dark ? 1 : 0, scale: scale)
+            reveal: reveal, dark: dark ? 1 : 0, scale: scale, burst: burst)
 
         if let encoder = commands.makeComputeCommandEncoder() {
             encoder.setComputePipelineState(engine.compute)
@@ -274,6 +291,7 @@ final class ParticleRenderer: NSObject, MTKViewDelegate {
 struct ParticleEngineView: NSViewRepresentable {
     var volume: CGFloat
     var phase: ParticlePhase
+    var pulse = 0
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -299,6 +317,10 @@ struct ParticleEngineView: NSViewRepresentable {
         renderer.phase = phase
         renderer.dark = colorScheme == .dark
         renderer.reduceMotion = reduceMotion
+        if pulse != renderer.pulse {
+            renderer.pulse = pulse
+            renderer.kick()
+        }
         if phase != .idle { view.isPaused = false }
     }
 }

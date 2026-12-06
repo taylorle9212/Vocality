@@ -22,6 +22,7 @@ enum Snapshot {
             ("overlay-recording-quiet", AnyView(RecorderOverlay.snapshotView(.recording, levels: Array(repeating: 0.08, count: 22), charge: 0.1))),
             ("overlay-recording", AnyView(RecorderOverlay.snapshotView(.recording, levels: wave, charge: 0.4))),
             ("overlay-recording-loud", AnyView(RecorderOverlay.snapshotView(.recording, levels: Array(repeating: 0.95, count: 22), charge: 0.75))),
+            ("overlay-recording-preview", AnyView(RecorderOverlay.snapshotView(.recording, levels: wave, charge: 0.3, preview: "Add a dark mode toggle to the settings"))),
             ("overlay-recording-noautosend", AnyView(RecorderOverlay.snapshotView(.recording, autoSend: false, levels: wave))),
             ("overlay-transcribing", AnyView(RecorderOverlay.snapshotView(.transcribing))),
             ("overlay-sent", AnyView(RecorderOverlay.snapshotView(.sent("⏎", app: "T3 Code", iconPath: sampleAppIcon)))),
@@ -33,12 +34,16 @@ enum Snapshot {
             let colorScheme: ColorScheme = scheme == "dark" ? .dark : .light
             NSAppearance(named: appearanceName)!.performAsCurrentDrawingAppearance {
                 let backdrop = scheme == "dark" ? Color(hex: 0x0A0A0B) : Color(hex: 0xFAFAFA)
-                let window = MainView.Content()
-                    .environmentObject(model)
-                    .frame(width: 560)
-                    .background(ZStack { backdrop; WindowBackdrop() })
-                    .environment(\.colorScheme, colorScheme)
-                write(window, to: outputDirectory.appendingPathComponent("window-\(scheme).png"))
+                for section in SettingsSection.allCases {
+                    let window = MainView.Content(section: section)
+                        .environmentObject(model)
+                        .frame(width: 560)
+                        .background(ZStack { backdrop; WindowBackdrop() })
+                        .environment(\.colorScheme, colorScheme)
+                    // General keeps its original file name so older reports still line up.
+                    let name = section == .general ? "window-\(scheme)" : "window-\(section.rawValue)-\(scheme)"
+                    write(window, to: outputDirectory.appendingPathComponent("\(name).png"))
+                }
 
                 for (name, view) in overlays {
                     let framed = view

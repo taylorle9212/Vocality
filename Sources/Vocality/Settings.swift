@@ -8,6 +8,12 @@ enum SettingsKey {
     static let playSounds = "playSounds"
     static let trailingSpace = "trailingSpace"
     static let restoreClipboard = "restoreClipboard"
+    static let livePreview = "livePreview"
+    static let historyEnabled = "historyEnabled"
+    static let typeDirectly = "typeDirectly"
+    static let inputDevice = "inputDevice"
+    static let customHotkey = "customHotkey"
+    static let aiCleanup = "aiCleanup"
 }
 
 enum EnterKey: String, CaseIterable, Identifiable {
@@ -41,6 +47,11 @@ enum Settings {
             SettingsKey.playSounds: true,
             SettingsKey.trailingSpace: false,
             SettingsKey.restoreClipboard: true,
+            SettingsKey.livePreview: true,
+            SettingsKey.historyEnabled: false,
+            SettingsKey.typeDirectly: true,
+            SettingsKey.inputDevice: "",
+            SettingsKey.aiCleanup: false,
         ])
     }
 
@@ -52,4 +63,20 @@ enum Settings {
     static var playSounds: Bool { UserDefaults.standard.bool(forKey: SettingsKey.playSounds) }
     static var trailingSpace: Bool { UserDefaults.standard.bool(forKey: SettingsKey.trailingSpace) }
     static var restoreClipboard: Bool { UserDefaults.standard.bool(forKey: SettingsKey.restoreClipboard) }
+    static var livePreview: Bool { UserDefaults.standard.bool(forKey: SettingsKey.livePreview) }
+    static var historyEnabled: Bool { UserDefaults.standard.bool(forKey: SettingsKey.historyEnabled) }
+    static var typeDirectly: Bool { UserDefaults.standard.bool(forKey: SettingsKey.typeDirectly) }
+    /// Core Audio UID of the chosen microphone; empty means follow the system default.
+    static var inputDevice: String { UserDefaults.standard.string(forKey: SettingsKey.inputDevice) ?? "" }
+    static var aiCleanup: Bool { UserDefaults.standard.bool(forKey: SettingsKey.aiCleanup) }
+    /// Optional shortcut that works like fn. Stored as JSON; nil when unset.
+    static var customHotkey: KeyCombo? {
+        get {
+            UserDefaults.standard.data(forKey: SettingsKey.customHotkey)
+                .flatMap { try? JSONDecoder().decode(KeyCombo.self, from: $0) }
+        }
+        set {
+            UserDefaults.standard.set(newValue.flatMap { try? JSONEncoder().encode($0) }, forKey: SettingsKey.customHotkey)
+        }
+    }
 }

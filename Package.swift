@@ -17,7 +17,10 @@ let package = Package(
             name: "Vocality",
             dependencies: [.product(name: "FluidAudio", package: "FluidAudio")],
             path: "Sources/Vocality",
-            swiftSettings: [.swiftLanguageMode(.v5)]
+            swiftSettings: [.swiftLanguageMode(.v5)],
+            // FoundationModels only exists on macOS 26. Weak linking lets the app launch on
+            // macOS 15, where Refiner checks availability before touching it.
+            linkerSettings: [.unsafeFlags(["-Xlinker", "-weak_framework", "-Xlinker", "FoundationModels"])]
         ),
     ]
 )
